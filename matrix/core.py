@@ -1,4 +1,4 @@
-
+import random
 
 class Matrix:
     def __init__(self, data):
@@ -102,6 +102,79 @@ class Matrix:
             line = f"[ {row_str} ]"
             lines.append(line)
         return "\n".join(lines)
+
+
+#五种矩阵
+
+#内部辅助函数
+#只拦bool 和 int
+def _validate_int(value,name):
+    if isinstance(value, bool):
+        raise TypeError(f"{name}不能是bool类型")
+    elif not isinstance(value, int):
+        raise TypeError(f"{name}必须是int类型")
+
+#拦非正整数
+def _validate_positive_int(value,name):
+    _validate_int(value,name)
+    if value <= 0:
+        raise ValueError(f"{name}不能<=0")
+
+#零矩阵
+def zeros(rows,cols):
+    _validate_positive_int(rows,'rows')
+    _validate_positive_int(cols,'cols')
+    data = [[0 for _ in range(cols)] for _ in range(rows)]
+    return Matrix(data)
+
+#全一矩阵
+def ones(rows,cols):
+    _validate_positive_int(rows,'rows')
+    _validate_positive_int(cols,'cols')
+    data = [[1 for _ in range(cols)] for _ in range(rows)]
+    return Matrix(data)
+
+#单位矩阵
+def identity(orders):
+    _validate_positive_int(orders,'orders')
+    data = [[0 for _ in range(orders)] for _ in range(orders)]
+    for i in range(orders):
+        data[i][i] = 1
+    return Matrix(data)
+
+#对角矩阵
+def diag(data):
+    if not isinstance(data, list):
+        raise TypeError("请输入一维数字列表")
+    if len(data) == 0:
+        raise ValueError("一维数字列表不能为空")
+    for d in data:
+        if isinstance(d, bool):
+            raise TypeError("不能为bool型")
+        elif not isinstance(d, int) and not isinstance(d, float):
+            raise TypeError("一维数字列表中只能出现int和float类型") 
+
+    orders = len(data)
+    matrix_data = [[0 for _ in range(orders)] for _ in range(orders)]
+    for i in range(orders):
+        matrix_data[i][i] = data[i]
+    return Matrix(matrix_data)
+
+#随机整数矩阵
+def randint(rows, cols, low, high):
+    _validate_positive_int(rows,'rows')
+    _validate_positive_int(cols,'cols')
+    _validate_int(low,'low')
+    _validate_int(high,'high')
+    if low > high:
+        raise ValueError("下界不能大于上界")
+    
+    data = [[random.randint(low,high) for _ in range(cols)] for _ in range(rows)]
+    return Matrix(data)
+
+
+
+    
 
 
 

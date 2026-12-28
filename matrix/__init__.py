@@ -1,1 +1,1 @@
-from .core import Matrix
+from .core import Matrix, zeros, ones, identity, diag, randint
