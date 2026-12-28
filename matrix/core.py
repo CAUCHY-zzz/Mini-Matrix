@@ -31,39 +31,39 @@ class Matrix:
         self._rows = len(self._data)
         self._cols = standard
     
-    #只读属性
-    #获取行数
+    ## 只读属性
+    # 获取行数
     @property
     def rows(self):
         return self._rows
-    #获取列数
+    # 获取列数
     @property
     def cols(self):
         return self._cols
-    #获取形状
+    # 获取形状
     @property
     def shape(self):
         return (self._rows, self._cols)
-    #获取元素总数
+    # 获取元素总数
     @property
     def size(self):
         return self._rows * self._cols
-    #判断方阵
+    # 判断方阵
     @property
     def is_square(self):
         if self._rows == self._cols:
             return True
         else:
             return False
-    #复制矩阵
+    # 复制矩阵
     def copy(self):
         return Matrix(self._data)
-    #index校验
+    # index校验
     def _validate_index(self, index):
-        #索引类型
+        # 索引类型
         if not isinstance(index, tuple):
             raise TypeError("索引类型错误")
-        #index格式
+        # index格式
         if len(index) != 2:
             raise TypeError("索引格式错误")
         row, col = index
@@ -71,15 +71,15 @@ class Matrix:
             raise TypeError("索引内数据类型错误")
         elif isinstance(row, int) == False or isinstance(col, int) == False:
             raise TypeError("索引内数据类型错误")
-        #参数越界
+        # 参数越界
         if row < 0 or row >= self._rows or col < 0 or col >= self._cols: 
             raise IndexError(f"索引{(row,col)}越界,矩阵形状为{self.shape}")
         return (row, col)
-    #访问元素
+    # 访问元素
     def __getitem__(self, index):
         row, col = self._validate_index(index)
         return self._data[row][col]
-    #修改元素
+    # 修改元素
     def __setitem__(self, index, value):
         correct_index = self._validate_index(index)
         if isinstance(value, bool) == True:
@@ -88,14 +88,14 @@ class Matrix:
             raise TypeError("修改值类型错误")
         row, col = correct_index
         self._data[row][col] = value
-    #打印矩阵
+    # 打印矩阵
     def __str__(self):
         col_widths = []
-        #每列最宽的字符数
+        # 每列最宽的字符数
         for c in range(self._cols):
             col_widths.append(max([len(str(self._data[r][c])) for r in range(self._rows)]))
         lines = []
-        #打印
+        # 打印
         for r in range(self._rows):
             parts = [str(self._data[r][c]).center(col_widths[c]) for c in range(self._cols)]
             row_str = " ".join(parts)
@@ -104,37 +104,86 @@ class Matrix:
         return "\n".join(lines)
 
 
-#五种矩阵
 
-#内部辅助函数
-#只拦bool 和 int
+
+    ##基本运算
+
+    #返回用于运算的列表，防止误改原矩阵
+    def to_list(self):
+        return [row.copy() for row in self._data]
+    # 判等
+    def __eq__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        from . import operations
+        return operations.equal(self,other)
+
+    def __ne__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        return not self.__eq__(other)
+        
+    # 取负
+    def __neg__(self):
+        from . import operations
+        return operations.negate(self)
+
+    # 加法
+    def __add__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        from . import operations
+        return operations.add(self, other)
+    
+    # 减法
+    def __sub__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        from . import operations
+        return operations.subtract(self, other)
+
+
+    # 数乘
+    # 数除
+    # 对应元素相乘
+    # 转置
+    # 矩阵乘法
+    # 矩阵幂
+
+    
+
+
+## 五种矩阵
+
+# 内部辅助函数
+# 只拦bool 接受int
 def _validate_int(value,name):
     if isinstance(value, bool):
         raise TypeError(f"{name}不能是bool类型")
     elif not isinstance(value, int):
         raise TypeError(f"{name}必须是int类型")
 
-#拦非正整数
+# 拦非正整数
 def _validate_positive_int(value,name):
     _validate_int(value,name)
     if value <= 0:
         raise ValueError(f"{name}不能<=0")
 
-#零矩阵
+# 零矩阵
 def zeros(rows,cols):
     _validate_positive_int(rows,'rows')
     _validate_positive_int(cols,'cols')
     data = [[0 for _ in range(cols)] for _ in range(rows)]
     return Matrix(data)
 
-#全一矩阵
+# 全一矩阵
 def ones(rows,cols):
     _validate_positive_int(rows,'rows')
     _validate_positive_int(cols,'cols')
     data = [[1 for _ in range(cols)] for _ in range(rows)]
     return Matrix(data)
 
-#单位矩阵
+# 单位矩阵
 def identity(orders):
     _validate_positive_int(orders,'orders')
     data = [[0 for _ in range(orders)] for _ in range(orders)]
@@ -142,7 +191,7 @@ def identity(orders):
         data[i][i] = 1
     return Matrix(data)
 
-#对角矩阵
+# 对角矩阵
 def diag(data):
     if not isinstance(data, list):
         raise TypeError("请输入一维数字列表")
@@ -160,7 +209,7 @@ def diag(data):
         matrix_data[i][i] = data[i]
     return Matrix(matrix_data)
 
-#随机整数矩阵
+# 随机整数矩阵
 def randint(rows, cols, low, high):
     _validate_positive_int(rows,'rows')
     _validate_positive_int(cols,'cols')
