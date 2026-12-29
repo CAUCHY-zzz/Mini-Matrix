@@ -141,14 +141,52 @@ class Matrix:
             return NotImplemented
         from . import operations
         return operations.subtract(self, other)
+    
+    # 数乘和逐元素相乘
+    def __mul__(self, other):
+        from . import operations
+        if operations._is_scalar(other):
+            return operations.scalar_multiple(self, other)
+        elif isinstance(other, Matrix):
+            return operations.hadamard(self, other)
+        else:
+            return NotImplemented
 
-
-    # 数乘
+    def __rmul__(self, other):
+        from . import operations
+        if operations._is_scalar(other):
+            return operations.scalar_multiple(self, other)
+        else:
+            return NotImplemented
+    
     # 数除
-    # 对应元素相乘
+    def __truediv__(self, other):
+        from . import operations
+        if operations._is_scalar(other):
+            return operations.scalar_divide(self, other)
+        else:
+            return NotImplemented
+
     # 转置
+    @property
+    def T(self):
+        from . import operations
+        return operations.transpose(self)
+
     # 矩阵乘法
+    def __matmul__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        from . import operations
+        return operations.matmul(self, other)
+    
     # 矩阵幂
+    def __pow__(self, other):
+        from . import operations
+        if not operations._is_int_not_bool(other):
+            return NotImplemented
+        else:
+            return operations.power(self, other)
 
     
 
