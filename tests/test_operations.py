@@ -249,6 +249,23 @@ class TestMatrixOperations(unittest.TestCase):
         self.assertEqual((X ** 0).to_list(), [[1]])
         self.assertEqual((X ** 3).to_list(), [[27]])
 
+    def test_high_power_and_2x4_matmul(self):
+        # 选做回顾：高次幂快速幂验证（[[1, 1], [0, 1]]^n = [[1, n], [0, 1]]）
+        shear = Matrix([[1, 1], [0, 1]])
+        self.assertEqual((shear ** 20).to_list(), [[1, 20], [0, 1]])
+        self.assertEqual((shear ** 100).to_list(), [[1, 100], [0, 1]])
+
+        # 选做回顾：2x3 @ 3x4 -> 2x4 非方阵乘法，检查行列尺寸不写反
+        P = Matrix([[1, 2, 3], [4, 5, 6]])
+        Q = Matrix([
+            [1, 0, 2, -1],
+            [0, 1, 1, 2],
+            [3, -1, 0, 1],
+        ])
+        PQ = P @ Q
+        self.assertEqual(PQ.shape, (2, 4))
+        self.assertEqual(PQ.to_list(), [[10, -1, 4, 6], [22, -1, 13, 12]])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -188,7 +188,53 @@ class Matrix:
         else:
             return operations.power(self, other)
 
+
+    ## 性质判断
+
+    # 零矩阵
+    def is_zero(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_zero(self, tol)
     
+    # 单位矩阵
+    def is_identity(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_identity(self, tol)
+    
+    # 对角矩阵
+    def is_diagonal(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_diagonal(self, tol)
+    
+    # 上三角矩阵
+    def is_upper_triangular(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_upper_triangular(self, tol)
+    
+    # 下三角矩阵
+    def is_lower_triangular(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_lower_triangular(self, tol)
+    
+    # 对称矩阵
+    def is_symmetric(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_symmetric(self, tol)
+    
+    # 反对称矩阵
+    def is_skew_symmetric(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_skew_symmetric(self, tol)
+
+    # 正交矩阵
+    def is_orthogonal(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_orthogonal(self, tol)
+
+    # 可逆矩阵
+    def is_invertible(self, tol = 1e-9):
+        from . import linalg
+        return linalg.is_invertible(self, tol)
 
 
 ## 五种矩阵
