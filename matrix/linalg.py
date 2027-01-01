@@ -2,6 +2,7 @@
 from .core import Matrix, identity, _validate_int
 from . import operations
 import math 
+from .exceptions import ShapeError, SingularMatrixError
 
 
 def _validate_tol(tol = 1e-9):
@@ -122,8 +123,6 @@ def is_orthogonal(a, tol = 1e-9):
 def is_invertible(a, tol = 1e-9):
     if not _check_square_and_tol(a, tol):
         return False
-    # 复测修复（消元与尺度一致性）：直接复用 _ref_core / rank 的尺度感知高斯消元，
-    # 避免重复实现消元逻辑，确保 is_invertible 与 rank、det、inverse 在大尺度矩阵（如 1e6 * P）上判定一致
     return rank(a, tol) == a.rows
 
 # 迹
@@ -131,7 +130,7 @@ def trace(a):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     if not a.is_square:
-        raise ValueError("输入矩阵必须为方阵")
+        raise ShapeError(f"计算迹要求方阵，但收到形状为 {a.shape} 的非方阵")
     data = a.to_list()
     tr = 0
     for r in range(a.rows):
@@ -143,8 +142,6 @@ def frobenius_norm(a):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     data = a.to_list()
-    # 复测修复（范数数值范围）：先按矩阵最大元素绝对值 scale 缩放后再求平方和开方，
-    # 防止超大数（如 1e200）平方上溢为 inf/OverflowError，以及超小数（如 1e-200）平方下溢为 0.0
     scale = max(abs(val) for row in data for val in row)
     if scale == 0:
         return 0.0
@@ -200,21 +197,19 @@ def add_multiple_of_row(a, source_row, target_row, scalar):
 
 
 ## 行最简形式,并返回主元行数
-def _ref_core(a, tol = 1e-9):
+def _ref_core(a, tol = 1e-9, pivot_col_limit = None):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     _validate_tol(tol)
     data = a.to_list()
-    # 复测修复（消元与尺度）：根据矩阵最大元素绝对值 scale 计算尺度感知主元容限
-    # tol == 0 时保持严格判零；tol > 0 时取 tol * max(1, scale)
-    # 既能让 1e6 * P 等大尺度奇异矩阵的放大舍入残差被正确判零，又不影响 diag([1, 1e-9]) 与 diag([1e-6, 1e-6])
-    scale = max(abs(val) for row in data for val in row)
+    max_col = a.cols if pivot_col_limit is None else pivot_col_limit
+    scale = max(abs(row[c]) for row in data for c in range(max_col))
     pivot_tol = 0 if tol == 0 else tol * max(1, scale)
 
     pivot_rows = 0
     pivot_cols = []
     swap_count = 0
-    for col in range(a.cols):
+    for col in range(max_col):
         if pivot_rows == a.rows:
             break
         pivot_row = pivot_rows
@@ -253,12 +248,12 @@ def rank(a, tol = 1e-9):
     _, pivot_cols, _ = _ref_core(a, tol)
     return len(pivot_cols)
 
-# RREF
-def rref(a, tol =1e-9):
+# RREF core
+def _rref_core(a, tol =1e-9, pivot_col_limit = None):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     _validate_tol(tol)
-    data, pivot_cols, _ = _ref_core(a, tol)
+    data, pivot_cols, _ = _ref_core(a, tol, pivot_col_limit)
     for r in reversed(range(len(pivot_cols))):
         col = pivot_cols[r]
         pivot_value = data[r][col]
@@ -274,12 +269,17 @@ def rref(a, tol =1e-9):
         for c in range(a.cols):
             if data[r][c] == 0:
                 data[r][c] = 0
+    return data, pivot_cols
+
+# RREF
+def rref(a, tol = 1e-9):
+    data, _ = _rref_core(a, tol)
     return Matrix(data)
         
 # det
 def det(a, tol = 1e-9):
     if not _check_square_and_tol(a, tol):
-        raise ValueError("输入矩阵必须为方阵")
+        raise ShapeError(f"计算行列式要求方阵，但收到形状为 {a.shape} 的非方阵")
     data, pivot_cols, swap_count = _ref_core(a, tol)
     determinant = 1
     if len(pivot_cols) != a.rows:
@@ -293,9 +293,9 @@ def det(a, tol = 1e-9):
 # inverse
 def inverse(a, tol = 1e-9):
     if not _check_square_and_tol(a, tol):
-        raise ValueError("输入矩阵必须为方阵")
+        raise ShapeError(f"矩阵求逆要求方阵，但收到形状为 {a.shape} 的非方阵")
     if not is_invertible(a, tol):
-        raise ValueError("输入矩阵不可逆")
+        raise SingularMatrixError(f"输入矩阵{a.shape}不可逆")
     data = a.to_list()
     for r in range(a.rows):
         data[r] += [1 if r == c else 0 for c in range(a.rows)]
@@ -311,28 +311,24 @@ def solve_linear_system(A, b, tol =1e-9):
         raise TypeError("输入必须为矩阵")
     _validate_tol(tol)
     if A.rows != b.rows:
-        raise ValueError(f"矩阵 A {A.shape}的行数必须与矩阵 b {b.shape}的行数相同")
+        raise ShapeError(f"矩阵 A {A.shape}的行数必须与矩阵 b {b.shape}的行数相同")
     if b.cols != 1:
-        raise ValueError(f"矩阵 b{b.shape} 必须为列向量（A的形状为{A.shape}）")
+        raise ShapeError(f"矩阵 b{b.shape} 必须为列向量（A的形状为{A.shape}）")
 
-    A_rank = rank(A, tol)
     A_data = A.to_list()
     b_data = b.to_list()
     augmented_data = [A_data[i] + b_data[i] for i in range(A.rows)]
     augmented_matrix = Matrix(augmented_data)
-    augmented_rank = rank(augmented_matrix, tol)
 
-    if A_rank < augmented_rank:
-        return {"status": "none"}
-    if A_rank == augmented_rank == A.cols:
-        rref_matrix = rref(augmented_matrix, tol)
-        rref_data = rref_matrix.to_list()
+    rref_data, pivot_cols = _rref_core(augmented_matrix, tol, pivot_col_limit=A.cols)
+
+    for r in range(len(pivot_cols), A.rows):
+        if not _is_close(rref_data[r][-1], 0, tol):
+            return {"status": "none"}
+    if len(pivot_cols) == A.cols:
         solution_data = [[rref_data[r][-1]] for r in range(A.cols)]
-        return {"status": "unique", "solution": Matrix(solution_data)}
-    if A_rank == augmented_rank < A.cols:
-        _, pivot_cols, _ = _ref_core(augmented_matrix, tol)
-        rref_matrix = rref(augmented_matrix, tol)
-        rref_data = rref_matrix.to_list()
+        return {"status": "unique", "solution": Matrix(solution_data)}  
+    else:
         pivot_vars = pivot_cols
         free_vars = [c for c in range(A.cols) if c not in pivot_vars]
         particular_solution = [rref_data[pivot_vars.index(i)][-1] if i in pivot_vars else 0 for i in range(A.cols)]

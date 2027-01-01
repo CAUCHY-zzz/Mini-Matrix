@@ -1,4 +1,5 @@
 from .core import Matrix, identity
+from .exceptions import ShapeError
 
 #判等
 def equal(a, b):
@@ -27,7 +28,7 @@ def add(a, b):
     if not isinstance(a, Matrix) or not isinstance(b, Matrix):
         raise TypeError("输入必须为矩阵")
     if a.shape != b.shape:
-        raise ValueError(f"两个矩阵形状不同，不能相加:{a.shape}和{b.shape}")
+        raise ShapeError(f"两个矩阵形状不同，不能相加:{a.shape}和{b.shape}")
     a_data = a.to_list()
     b_data = b.to_list()
     new_data = [[a_data[r][c] + b_data[r][c] for c in range(a.cols)] for r in range(a.rows)]
@@ -38,7 +39,7 @@ def subtract(a, b):
     if not isinstance(a, Matrix) or not isinstance(b, Matrix):
         raise TypeError("输入必须为矩阵")
     if a.shape != b.shape:
-        raise ValueError(f"两个矩阵形状不同，不能相减:{a.shape}和{b.shape}")
+        raise ShapeError(f"两个矩阵形状不同，不能相减:{a.shape}和{b.shape}")
     a_data = a.to_list()
     b_data = b.to_list()
     new_data = [[a_data[r][c] - b_data[r][c] for c in range(a.cols)] for r in range(a.rows)]
@@ -85,7 +86,7 @@ def hadamard(a, b):
     if not isinstance(a, Matrix) or not isinstance(b, Matrix):
         raise TypeError("输入必须全为矩阵")
     if a.shape != b.shape:
-        raise ValueError(f"两个矩阵形状不同，不能逐元素相乘:{a.shape}和{b.shape}")
+        raise ShapeError(f"两个矩阵形状不同，不能逐元素相乘:{a.shape}和{b.shape}")
     a_data = a.to_list()
     b_data = b.to_list()
     new_data = [[a_data[r][c] * b_data[r][c] for c in range(a.cols)] for r in range(a.rows)]
@@ -103,7 +104,7 @@ def matmul(a, b):
     if not isinstance(a, Matrix) or not isinstance(b, Matrix):
         raise TypeError("输入必须全为矩阵")
     if a.cols != b.rows:
-        raise ValueError(f"{a.shape}和{b.shape}形状的矩阵无法相乘")
+        raise ShapeError(f"{a.shape}和{b.shape}形状的矩阵无法相乘")
     a_data = a.to_list()
     b_data = b.to_list()
     return Matrix([[sum(a_data[r][t] * b_data[t][c] for t in range(a.cols)) for c in range(b.cols)] for r in range(a.rows)])
@@ -117,7 +118,7 @@ def power(a, n):
     if n < 0:
         raise ValueError("指数不能为负数")
     if not a.is_square:
-        raise ValueError(f"输入的矩阵为{a.shape}不是方阵")
+        raise ShapeError(f"输入的矩阵为{a.shape}不是方阵")
 
     match n:
         case 0:

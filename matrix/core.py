@@ -111,6 +111,7 @@ class Matrix:
     #返回用于运算的列表，防止误改原矩阵
     def to_list(self):
         return [row.copy() for row in self._data]
+    
     # 判等
     def __eq__(self, other):
         if not isinstance(other, Matrix):
@@ -291,6 +292,17 @@ class Matrix:
     def solve(self, b, tol =1e-9):
         from . import linalg
         return linalg.solve_linear_system(self, b, tol)
+
+    # 保存矩阵到文件（按扩展名支持 .txt / .csv / .json）
+    def save(self, filepath):
+        from . import file_io
+        file_io.save_matrix(self, filepath)
+
+    # 从文件加载矩阵（按扩展名支持 .txt / .csv / .json）
+    @classmethod
+    def load(cls, filepath):
+        from . import file_io
+        return file_io.load_matrix(filepath)
     
 
     
