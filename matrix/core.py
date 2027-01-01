@@ -237,6 +237,49 @@ class Matrix:
         return linalg.is_invertible(self, tol)
 
 
+    # 迹
+    def trace(self):
+        from . import linalg
+        return linalg.trace(self)
+
+    # Frobenius 范数
+    def frobenius_norm(self):
+        from . import linalg
+        return linalg.frobenius_norm(self)
+
+    # 交换两行
+    def swap_rows(self, row1, row2):
+        from . import linalg
+        return linalg.swap_rows(self, row1, row2)
+
+    # 一行乘非零常数
+    def multiply_row(self, row, scalar):
+        from . import linalg
+        return linalg.multiply_row(self, row, scalar)
+
+    # 一行加另一行的倍数
+    def add_multiple_of_row(self, source_row, target_row, scalar):
+        from . import linalg
+        return linalg.add_multiple_of_row(self, source_row, target_row, scalar)
+
+    # REF
+    def ref(self, tol = 1e-9):
+        from . import linalg
+        return linalg.ref(self, tol)
+
+    # RREF
+    def rref(self, tol = 1e-9):
+        from . import linalg
+        return linalg.rref(self, tol)
+
+    # 秩
+    def rank(self, tol = 1e-9):
+        from . import linalg
+        return linalg.rank(self, tol)
+    
+    
+
+
 ## 五种矩阵
 
 # 内部辅助函数

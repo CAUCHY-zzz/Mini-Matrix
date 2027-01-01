@@ -236,6 +236,23 @@ class TestMatrixProperties(unittest.TestCase):
         self.assertEqual(A.shape, before_shape)
         self.assertEqual(A.to_list(), before_data)
 
+    def test_regression_orthogonal_definition(self):
+        # 第四次作业复测 1：近似容限下 A.T @ A 与 A @ A.T 的偏差不同
+        Q = Matrix([[0.8, -0.8], [0.7, 0.7]])
+        self.assertIs(Q.is_orthogonal(tol=0.2), True)
+        self.assertIs(Q.T.is_orthogonal(tol=0.2), False)
+
+    def test_regression_large_int_tolerance(self):
+        # 第四次作业复测 2：合法超大整数容限不应因转 float 而溢出
+        Z = Matrix([[0]])
+        self.assertIs(Z.is_zero(tol=10**400), True)
+
+    def test_regression_zero_tol_exact_comparison(self):
+        # 第四次作业复测 3：tol=0 时大整数与浮点数精确比较，与 A == A.T 一致
+        M = Matrix([[0, 9007199254740993], [9007199254740992.0, 0]])
+        self.assertIs(M == M.T, False)
+        self.assertIs(M.is_symmetric(tol=0), False)
+
 
 if __name__ == "__main__":
     unittest.main()
