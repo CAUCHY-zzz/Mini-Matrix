@@ -381,6 +381,321 @@ class TestMatrixLinalg(unittest.TestCase):
         self._assert_matrix_close(M.ref(tol=0.5), [[1, 0.2]], tol=1e-12)
         self._assert_matrix_close(M.rref(tol=0.5), [[1, 0.2]], tol=1e-12)
 
+    # ===== 第六次作业：复测 + 行列式 + 逆矩阵 + 线性方程组 =====
+
+    def _assert_basis_independent(self, basis):
+        # 将若干 n×1 列向量拼成 n×k 矩阵，验证其秩等于 k（线性无关）
+        n = basis[0].rows
+        k = len(basis)
+        cols_data = [v.to_list() for v in basis]
+        combined = Matrix([[cols_data[j][i][0] for j in range(k)] for i in range(n)])
+        self.assertEqual(combined.rank(), k)
+
+    def test_regression_scale_elimination_P_and_1e6P(self):
+        # 第五次作业复测 1：P 与 10^6 * P 均应判为秩 1、不可逆、行列式为 0、求逆报错
+        P = Matrix([[7, 21], [25, 75]])
+        P_big = (10**6) * P
+        for mat in (P, P_big):
+            self.assertEqual(mat.rank(), 1)
+            self.assertIs(mat.is_invertible(), False)
+            self.assertEqual(mat.det(), 0)
+            with self.assertRaises(ValueError):
+                mat.inverse()
+
+        # 同时确认对角矩阵容限实验依然通过（没有靠盲目调大全局容限作弊）
+        D = diag([1, 1e-9])
+        self.assertEqual(D.rank(), 1)
+        self.assertEqual(D.rank(tol=0), 2)
+
+    def test_regression_frobenius_norm_extreme_scale(self):
+        # 第五次作业复测 2：1e200 不上溢，1e-200 不下溢为 0，并按相对误差校验
+        big = Matrix([[1e200]])
+        big_norm = big.frobenius_norm()
+        self.assertTrue(math.isfinite(big_norm))
+        self.assertLess(abs(big_norm - 1e200) / 1e200, 1e-12)
+
+        small = Matrix([[1e-200]])
+        small_norm = small.frobenius_norm()
+        self.assertGreater(small_norm, 0.0)
+        self.assertLess(abs(small_norm - 1e-200) / 1e-200, 1e-12)
+
+    def test_det_reference_table(self):
+        cases = [
+            (Matrix([[-4]]), -4.0, 1e-12),
+            (Matrix([[0, 1], [1, 0]]), -1.0, 1e-12),
+            (Matrix([[4, 7], [2, 6]]), 10.0, 1e-12),
+            (Matrix([[1, 2], [2, 4]]), 0.0, 1e-12),
+            (Matrix([[1, 2, 3], [0, 1, 4], [5, 6, 0]]), 1.0, 1e-9),
+        ]
+        for mat, expected, tol in cases:
+            self.assertAlmostEqual(mat.det(), expected, delta=tol)
+
+        # 主元明显大于容限但行列式很小（1e-12）的情形，不应误判为 0
+        tiny = Matrix([[1e-6, 0], [0, 1e-6]])
+        d = tiny.det()
+        self.assertNotEqual(d, 0)
+        self.assertLess(abs(d - 1e-12) / 1e-12, 1e-9)
+
+    def test_det_row_operation_properties(self):
+        A = Matrix([[2, 1, 3], [1, 0, 2], [4, 1, 8]])
+        base_det = A.det()
+        self.assertAlmostEqual(base_det, -1.0, delta=1e-9)
+
+        # 交换两行变号
+        self.assertAlmostEqual(A.swap_rows(0, 2).det(), -base_det, delta=1e-9)
+        # 一行乘常数 k，行列式乘 k
+        self.assertAlmostEqual(A.multiply_row(1, -3.5).det(), -3.5 * base_det, delta=1e-9)
+        # 行倍加不改变行列式
+        self.assertAlmostEqual(A.add_multiple_of_row(0, 2, 5).det(), base_det, delta=1e-9)
+
+    def test_det_errors_and_immutability(self):
+        A = Matrix([[1, 2, 3], [0, 1, 4], [5, 6, 0]])
+        before = A.to_list()
+        _ = A.det()
+        self.assertEqual(A.to_list(), before)
+
+        with self.assertRaises(ValueError):
+            Matrix([[1, 2, 3], [4, 5, 6]]).det()
+        with self.assertRaises(ValueError):
+            A.det(tol=-1)
+        with self.assertRaises(TypeError):
+            A.det(tol=True)
+        with self.assertRaises(TypeError):
+            linalg.det([[1, 2], [3, 4]])
+
+    def test_inverse_reference_table(self):
+        cases = [
+            (Matrix([[-4]]), [[-0.25]], 1e-12),
+            (Matrix([[0, 1], [1, 0]]), [[0, 1], [1, 0]], 1e-12),
+            (Matrix([[4, 7], [2, 6]]), [[0.6, -0.7], [-0.2, 0.4]], 1e-12),
+            (
+                Matrix([[1, 2, 3], [0, 1, 4], [5, 6, 0]]),
+                [[-24, 18, 5], [20, -15, -4], [-5, 4, 1]],
+                1e-9,
+            ),
+            (Matrix([[1e-6, 0], [0, 1e-6]]), [[1e6, 0], [0, 1e6]], 1e-3),
+        ]
+        for mat, expected_inv, tol in cases:
+            inv = mat.inverse()
+            self._assert_matrix_close(inv, expected_inv, tol=tol)
+            eye = identity(mat.rows).to_list()
+            self._assert_matrix_close(mat @ inv, eye, tol=1e-9)
+            self._assert_matrix_close(inv @ mat, eye, tol=1e-9)
+
+    def test_inverse_independence_and_immutability(self):
+        F = Matrix([[0, 1], [1, 0]])
+        inv_F = F.inverse()
+        self.assertIsNot(inv_F, F)
+        inv_F[0, 0] = 99
+        self.assertEqual(inv_F[0, 0], 99)
+        self.assertEqual(F.to_list(), [[0, 1], [1, 0]])
+
+    def test_inverse_errors(self):
+        for singular in (
+            Matrix([[0]]),
+            Matrix([[1, 2], [2, 4]]),
+            Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 9]]),
+        ):
+            before = singular.to_list()
+            with self.assertRaises(ValueError):
+                singular.inverse()
+            self.assertEqual(singular.to_list(), before)
+
+        with self.assertRaises(ValueError):
+            Matrix([[1, 2, 3], [4, 5, 6]]).inverse()
+        with self.assertRaises(ValueError):
+            identity(2).inverse(tol=float("nan"))
+        with self.assertRaises(TypeError):
+            identity(2).inverse(tol=False)
+        with self.assertRaises(TypeError):
+            linalg.inverse([[1, 0], [0, 1]])
+
+    def test_det_and_inverse_math_identities(self):
+        A = Matrix([[1, 2], [3, 4]])
+        B = Matrix([[2, 0], [1, 3]])
+        # det(AB) = det(A) * det(B)
+        self.assertAlmostEqual((A @ B).det(), A.det() * B.det(), delta=1e-9)
+        # (AB)^(-1) = B^(-1) A^(-1)
+        self._assert_matrix_close((A @ B).inverse(), (B.inverse() @ A.inverse()).to_list(), tol=1e-9)
+
+    def test_det_and_inverse_4x4_pivoting(self):
+        # 需要多次换行的 4 阶矩阵，手算 det = -24
+        M = Matrix([
+            [0, 1, 0, 0],
+            [0, 0, 2, 0],
+            [0, 0, 0, 3],
+            [4, 0, 0, 0],
+        ])
+        self.assertAlmostEqual(M.det(), -24.0, delta=1e-9)
+        inv = M.inverse()
+        expected_inv = [
+            [0, 0, 0, 0.25],
+            [1, 0, 0, 0],
+            [0, 0.5, 0, 0],
+            [0, 0, 1 / 3, 0],
+        ]
+        self._assert_matrix_close(inv, expected_inv, tol=1e-9)
+        self._assert_matrix_close(M @ inv, identity(4).to_list(), tol=1e-9)
+
+    def test_solve_unique_square_sample_a(self):
+        A = Matrix([[1, 2, 3], [0, 1, 4], [5, 6, 0]])
+        b = Matrix([[6], [10], [-7]])
+        res = A.solve(b)
+        self.assertEqual(res["status"], "unique")
+        x = res["solution"]
+        self.assertEqual(x.shape, (3, 1))
+        self._assert_matrix_close(x, [[1], [-2], [3]], tol=1e-9)
+        self._assert_matrix_close(A @ x, b.to_list(), tol=1e-9)
+
+    def test_solve_unique_overdetermined_sample_b(self):
+        A = Matrix([[1, 0], [0, 1], [1, 1]])
+        b = Matrix([[2], [-1], [1]])
+        res = A.solve(b)
+        self.assertEqual(res["status"], "unique")
+        x = res["solution"]
+        self.assertEqual(x.shape, (2, 1))
+        self._assert_matrix_close(x, [[2], [-1]], tol=1e-9)
+        self._assert_matrix_close(A @ x, b.to_list(), tol=1e-9)
+
+    def test_solve_inconsistent_samples_c_e_h(self):
+        cases = [
+            # C: 超定无解
+            (Matrix([[1, 0], [0, 1], [1, 1]]), Matrix([[2], [-1], [2]])),
+            # E: 奇异无解
+            (Matrix([[1, 2], [2, 4]]), Matrix([[3], [7]])),
+            # H: 零矩阵非零右端
+            (Matrix([[0, 0], [0, 0]]), Matrix([[0], [1]])),
+        ]
+        for A, b in cases:
+            res = A.solve(b)
+            self.assertEqual(res["status"], "none")
+            self.assertNotIn("solution", res)
+            self.assertNotIn("particular_solution", res)
+
+    def test_solve_infinite_sample_d(self):
+        A = Matrix([[1, 2], [2, 4]])
+        b = Matrix([[3], [6]])
+        res = A.solve(b)
+        self.assertEqual(res["status"], "infinite")
+        xp = res["particular_solution"]
+        basis = res["basis"]
+        self.assertEqual(xp.shape, (2, 1))
+        self.assertEqual(len(basis), 1)
+        self._assert_matrix_close(A @ xp, b.to_list(), tol=1e-9)
+        self._assert_matrix_close(A @ basis[0], [[0], [0]], tol=1e-9)
+        self._assert_basis_independent(basis)
+
+    def test_solve_infinite_sample_f_and_linear_combination_experiment(self):
+        # 样例 F + 重点实验：第 0 列全零，检验特解、基础解系及两组线性组合代回原方程
+        A = Matrix([[0, 2, 4, 2], [0, 1, 2, 1], [0, 0, 1, 3]])
+        b = Matrix([[6], [3], [1]])
+        res = A.solve(b)
+        self.assertEqual(res["status"], "infinite")
+        xp = res["particular_solution"]
+        basis = res["basis"]
+
+        self.assertEqual(xp.shape, (4, 1))
+        self.assertEqual(len(basis), 2)
+        self._assert_matrix_close(A @ xp, b.to_list(), tol=1e-9)
+        for v in basis:
+            self.assertEqual(v.shape, (4, 1))
+            self._assert_matrix_close(A @ v, [[0], [0], [0]], tol=1e-9)
+        self._assert_basis_independent(basis)
+
+        # 重点实验：取两组不同系数构造两个通解，分别代回原方程验证 Ax ≈ b
+        x1 = xp + 2 * basis[0] - 3 * basis[1]
+        x2 = xp - 1.5 * basis[0] + 4 * basis[1]
+        self._assert_matrix_close(A @ x1, b.to_list(), tol=1e-9)
+        self._assert_matrix_close(A @ x2, b.to_list(), tol=1e-9)
+
+    def test_solve_infinite_zero_matrix_sample_g(self):
+        A = zeros(2, 2)
+        b = zeros(2, 1)
+        res = A.solve(b)
+        self.assertEqual(res["status"], "infinite")
+        xp = res["particular_solution"]
+        basis = res["basis"]
+        self.assertEqual(len(basis), 2)
+        self._assert_matrix_close(A @ xp, [[0], [0]], tol=1e-9)
+        for v in basis:
+            self._assert_matrix_close(A @ v, [[0], [0]], tol=1e-9)
+        self._assert_basis_independent(basis)
+
+    def test_solve_one_by_one(self):
+        res_u = Matrix([[4]]).solve(Matrix([[8]]))
+        self.assertEqual(res_u["status"], "unique")
+        self._assert_matrix_close(res_u["solution"], [[2]], tol=1e-12)
+
+        res_inf = Matrix([[0]]).solve(Matrix([[0]]))
+        self.assertEqual(res_inf["status"], "infinite")
+        self.assertEqual(len(res_inf["basis"]), 1)
+        self._assert_basis_independent(res_inf["basis"])
+
+        res_none = Matrix([[0]]).solve(Matrix([[1]]))
+        self.assertEqual(res_none["status"], "none")
+
+    def test_solve_tolerance_behavior(self):
+        D = diag([1, 1e-9])
+        b_small = Matrix([[1], [1e-9]])
+        # tol=0 精确判定满秩唯一解
+        res_exact = D.solve(b_small, tol=0)
+        self.assertEqual(res_exact["status"], "unique")
+        self._assert_matrix_close(res_exact["solution"], [[1], [1]], tol=1e-9)
+
+        # 默认 tol=1e-9 下第二行被视作零行，若右端显著非零则无解
+        b_bad = Matrix([[1], [1]])
+        self.assertEqual(D.solve(b_bad)["status"], "none")
+
+    def test_solve_independence_and_immutability(self):
+        A = Matrix([[0, 2, 4, 2], [0, 1, 2, 1], [0, 0, 1, 3]])
+        b = Matrix([[6], [3], [1]])
+        a_before = A.to_list()
+        b_before = b.to_list()
+
+        res = A.solve(b)
+        xp = res["particular_solution"]
+        v0, v1 = res["basis"]
+        v1_before = v1.to_list()
+
+        xp[0, 0] = 999
+        v0[0, 0] = -888
+        self.assertEqual(xp[0, 0], 999)
+        self.assertEqual(v0[0, 0], -888)
+        self.assertEqual(v1.to_list(), v1_before)
+        self.assertEqual(A.to_list(), a_before)
+        self.assertEqual(b.to_list(), b_before)
+
+    def test_solve_invalid_inputs(self):
+        A = Matrix([[1, 2], [3, 4]])
+        b_ok = Matrix([[1], [2]])
+
+        # 行数不符 -> ValueError 且包含 A 和 b 的形状
+        with self.assertRaises(ValueError) as ctx:
+            A.solve(Matrix([[1], [2], [3]]))
+        self.assertIn("(2, 2)", str(ctx.exception))
+        self.assertIn("(3, 1)", str(ctx.exception))
+
+        # b 不是列向量 -> ValueError 且包含 A 和 b 的形状
+        with self.assertRaises(ValueError) as ctx:
+            A.solve(Matrix([[1, 2], [3, 4]]))
+        self.assertIn("(2, 2)", str(ctx.exception))
+
+        # 非 Matrix 输入 -> TypeError
+        with self.assertRaises(TypeError):
+            A.solve([[1], [2]])
+        with self.assertRaises(TypeError):
+            linalg.solve_linear_system([[1, 2], [3, 4]], b_ok)
+
+        # 非法容限
+        with self.assertRaises(ValueError):
+            A.solve(b_ok, tol=-1e-9)
+        with self.assertRaises(TypeError):
+            A.solve(b_ok, tol=True)
+
+        # 异常后输入保持不变
+        self.assertEqual(A.to_list(), [[1, 2], [3, 4]])
+        self.assertEqual(b_ok.to_list(), [[1], [2]])
+
 
 if __name__ == "__main__":
     unittest.main()

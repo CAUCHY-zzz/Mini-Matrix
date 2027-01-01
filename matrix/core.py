@@ -276,6 +276,24 @@ class Matrix:
     def rank(self, tol = 1e-9):
         from . import linalg
         return linalg.rank(self, tol)
+
+    # det
+    def det(self, tol = 1e-9):
+        from . import linalg
+        return linalg.det(self, tol)
+
+    # inverse
+    def inverse(self, tol = 1e-9):
+        from . import linalg
+        return linalg.inverse(self, tol)
+
+    # solve
+    def solve(self, b, tol =1e-9):
+        from . import linalg
+        return linalg.solve_linear_system(self, b, tol)
+    
+
+    
     
     
 

@@ -122,24 +122,9 @@ def is_orthogonal(a, tol = 1e-9):
 def is_invertible(a, tol = 1e-9):
     if not _check_square_and_tol(a, tol):
         return False
-    data = a.to_list()
-    n = a.rows
-    # 使用高斯消元法判断是否可逆
-    for col in range(n):
-        pivot_row = col
-        max_value = abs(data[col][col])
-        for r in range(col, n):
-            if abs(data[r][col]) > max_value:
-                max_value = abs(data[r][col])
-                pivot_row = r  
-        data[col], data[pivot_row] = data[pivot_row], data[col]
-        if _is_close(data[col][col], 0, tol):
-            return False
-        for r in range(col + 1, n):
-            factor = data[r][col] / data[col][col]
-            for c in range(col, n):
-                data[r][c] -= factor * data[col][c]
-    return True
+    # 复测修复（消元与尺度一致性）：直接复用 _ref_core / rank 的尺度感知高斯消元，
+    # 避免重复实现消元逻辑，确保 is_invertible 与 rank、det、inverse 在大尺度矩阵（如 1e6 * P）上判定一致
+    return rank(a, tol) == a.rows
 
 # 迹
 def trace(a):
@@ -158,11 +143,16 @@ def frobenius_norm(a):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     data = a.to_list()
-    norm = 0
+    # 复测修复（范数数值范围）：先按矩阵最大元素绝对值 scale 缩放后再求平方和开方，
+    # 防止超大数（如 1e200）平方上溢为 inf/OverflowError，以及超小数（如 1e-200）平方下溢为 0.0
+    scale = max(abs(val) for row in data for val in row)
+    if scale == 0:
+        return 0.0
+    scaled_sum = 0.0
     for r in range(a.rows):
         for c in range(a.cols):
-            norm += data[r][c] ** 2
-    return math.sqrt(norm)
+            scaled_sum += (data[r][c] / scale) ** 2
+    return scale * math.sqrt(scaled_sum)
 
 # 交换两行
 def swap_rows(a, row1, row2):
@@ -209,14 +199,21 @@ def add_multiple_of_row(a, source_row, target_row, scalar):
     return Matrix(data)
 
 
-# 行最简形式,并返回主元行数
+## 行最简形式,并返回主元行数
 def _ref_core(a, tol = 1e-9):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     _validate_tol(tol)
     data = a.to_list()
+    # 复测修复（消元与尺度）：根据矩阵最大元素绝对值 scale 计算尺度感知主元容限
+    # tol == 0 时保持严格判零；tol > 0 时取 tol * max(1, scale)
+    # 既能让 1e6 * P 等大尺度奇异矩阵的放大舍入残差被正确判零，又不影响 diag([1, 1e-9]) 与 diag([1e-6, 1e-6])
+    scale = max(abs(val) for row in data for val in row)
+    pivot_tol = 0 if tol == 0 else tol * max(1, scale)
+
     pivot_rows = 0
     pivot_cols = []
+    swap_count = 0
     for col in range(a.cols):
         if pivot_rows == a.rows:
             break
@@ -226,10 +223,12 @@ def _ref_core(a, tol = 1e-9):
             if abs(data[r][col]) > max_value:
                 max_value = abs(data[r][col])
                 pivot_row = r
-        if _is_close(max_value, 0, tol):
+        if _is_close(max_value, 0, pivot_tol):
             for r in range(pivot_rows, a.rows):
                 data[r][col] = 0
             continue
+        if pivot_row != pivot_rows:
+            swap_count += 1
         data[pivot_rows], data[pivot_row] = data[pivot_row], data[pivot_rows]
         pivot_cols.append(col)
         for r in range(pivot_rows + 1, a.rows):
@@ -242,16 +241,16 @@ def _ref_core(a, tol = 1e-9):
         for c in range(a.cols):
             if data[r][c] == 0:
                 data[r][c] = 0
-    return data, pivot_cols
+    return data, pivot_cols, swap_count
 
 # REF
 def ref(a, tol =1e-9):
-    data, _ = _ref_core(a, tol)
+    data, _, _ = _ref_core(a, tol)
     return Matrix(data)
 
 # 秩
 def rank(a, tol = 1e-9):
-    _, pivot_cols = _ref_core(a, tol)
+    _, pivot_cols, _ = _ref_core(a, tol)
     return len(pivot_cols)
 
 # RREF
@@ -259,7 +258,7 @@ def rref(a, tol =1e-9):
     if not isinstance(a, Matrix):
         raise TypeError("输入必须为矩阵")
     _validate_tol(tol)
-    data, pivot_cols = _ref_core(a, tol)
+    data, pivot_cols, _ = _ref_core(a, tol)
     for r in reversed(range(len(pivot_cols))):
         col = pivot_cols[r]
         pivot_value = data[r][col]
@@ -277,4 +276,87 @@ def rref(a, tol =1e-9):
                 data[r][c] = 0
     return Matrix(data)
         
+# det
+def det(a, tol = 1e-9):
+    if not _check_square_and_tol(a, tol):
+        raise ValueError("输入矩阵必须为方阵")
+    data, pivot_cols, swap_count = _ref_core(a, tol)
+    determinant = 1
+    if len(pivot_cols) != a.rows:
+        return 0
+    for i in range(a.rows):
+        determinant *= data[i][i]
+    if swap_count % 2 != 0:
+        determinant = -determinant
+    return determinant
+
+# inverse
+def inverse(a, tol = 1e-9):
+    if not _check_square_and_tol(a, tol):
+        raise ValueError("输入矩阵必须为方阵")
+    if not is_invertible(a, tol):
+        raise ValueError("输入矩阵不可逆")
+    data = a.to_list()
+    for r in range(a.rows):
+        data[r] += [1 if r == c else 0 for c in range(a.rows)]
+    augmented_matrix = Matrix(data)
+    rref_matrix = rref(augmented_matrix, tol)
+    rref_data = rref_matrix.to_list()
+    inverse_data = [row[a.cols:] for row in rref_data]
+    return Matrix(inverse_data)
+
+# 求解线性方程组
+def solve_linear_system(A, b, tol =1e-9):
+    if not isinstance(A, Matrix) or not isinstance(b, Matrix):
+        raise TypeError("输入必须为矩阵")
+    _validate_tol(tol)
+    if A.rows != b.rows:
+        raise ValueError(f"矩阵 A {A.shape}的行数必须与矩阵 b {b.shape}的行数相同")
+    if b.cols != 1:
+        raise ValueError(f"矩阵 b{b.shape} 必须为列向量（A的形状为{A.shape}）")
+
+    A_rank = rank(A, tol)
+    A_data = A.to_list()
+    b_data = b.to_list()
+    augmented_data = [A_data[i] + b_data[i] for i in range(A.rows)]
+    augmented_matrix = Matrix(augmented_data)
+    augmented_rank = rank(augmented_matrix, tol)
+
+    if A_rank < augmented_rank:
+        return {"status": "none"}
+    if A_rank == augmented_rank == A.cols:
+        rref_matrix = rref(augmented_matrix, tol)
+        rref_data = rref_matrix.to_list()
+        solution_data = [[rref_data[r][-1]] for r in range(A.cols)]
+        return {"status": "unique", "solution": Matrix(solution_data)}
+    if A_rank == augmented_rank < A.cols:
+        _, pivot_cols, _ = _ref_core(augmented_matrix, tol)
+        rref_matrix = rref(augmented_matrix, tol)
+        rref_data = rref_matrix.to_list()
+        pivot_vars = pivot_cols
+        free_vars = [c for c in range(A.cols) if c not in pivot_vars]
+        particular_solution = [rref_data[pivot_vars.index(i)][-1] if i in pivot_vars else 0 for i in range(A.cols)]
+        particular_solution_matrix = Matrix([[val] for val in particular_solution])
+
+        basis = []
+        for fcol in free_vars:
+            vec = [0] * A.cols
+            vec[fcol] = 1
+            for r, pcol in enumerate(pivot_vars):
+                vec[pcol] = -rref_data[r][fcol]
+                if vec[pcol] == 0:
+                    vec[pcol] = 0
+            vector_matrix = Matrix([[val] for val in vec])
+            basis.append(vector_matrix)
+        return {"status": "infinite", "particular_solution": particular_solution_matrix, "basis": basis}
+
+
+
+
+
+    
+
+
+    
+
 
