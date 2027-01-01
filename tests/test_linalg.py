@@ -696,6 +696,78 @@ class TestMatrixLinalg(unittest.TestCase):
         self.assertEqual(A.to_list(), [[1, 2], [3, 4]])
         self.assertEqual(b_ok.to_list(), [[1], [2]])
 
+    # ==========================================================
+    # 第七次作业：第六次作业复测（大常数右端 b = 10^10 的 4 个回归测试）
+    # ==========================================================
+
+    def test_solve_large_rhs_unique_1x1(self):
+        B = 10**10
+        A = Matrix([[1]])
+        b = Matrix([[B]])
+        a_before, b_before = A.to_list(), b.to_list()
+
+        res = A.solve(b)
+        self.assertIsInstance(res, dict)
+        self.assertEqual(res["status"], "unique")
+        x = res["solution"]
+        self.assertEqual(x.shape, (1, 1))
+        self._assert_matrix_close(x, [[B]], tol=1e-6)
+        self._assert_matrix_close(A @ x, b.to_list(), tol=1e-6)
+        self.assertEqual(A.to_list(), a_before)
+        self.assertEqual(b.to_list(), b_before)
+
+    def test_solve_large_rhs_unique_identity_2x2(self):
+        B = 10**10
+        A = identity(2)
+        b = Matrix([[B], [1]])
+        a_before, b_before = A.to_list(), b.to_list()
+
+        res = A.solve(b)
+        self.assertIsInstance(res, dict)
+        self.assertEqual(res["status"], "unique")
+        x = res["solution"]
+        self.assertEqual(x.shape, (2, 1))
+        self._assert_matrix_close(x, [[B], [1]], tol=1e-6)
+        self._assert_matrix_close(A @ x, b.to_list(), tol=1e-6)
+        self.assertEqual(A.to_list(), a_before)
+        self.assertEqual(b.to_list(), b_before)
+
+    def test_solve_large_rhs_infinite_1x2(self):
+        B = 10**10
+        A = Matrix([[1, 0]])
+        b = Matrix([[B]])
+        a_before, b_before = A.to_list(), b.to_list()
+
+        res = A.solve(b)
+        self.assertIsInstance(res, dict)
+        self.assertEqual(res["status"], "infinite")
+        xp = res["particular_solution"]
+        basis = res["basis"]
+        self.assertEqual(xp.shape, (2, 1))
+        self.assertEqual(len(basis), 1)
+        self.assertEqual(basis[0].shape, (2, 1))
+        self._assert_matrix_close(A @ xp, b.to_list(), tol=1e-6)
+        self._assert_matrix_close(A @ basis[0], [[0]], tol=1e-9)
+        self._assert_basis_independent(basis)
+        # 代回通解组合，确认 x1 = B, x2 自由
+        self._assert_matrix_close(A @ (xp + 7 * basis[0]), b.to_list(), tol=1e-6)
+        self.assertEqual(A.to_list(), a_before)
+        self.assertEqual(b.to_list(), b_before)
+
+    def test_solve_large_rhs_inconsistent_2x1(self):
+        B = 10**10
+        A = Matrix([[1], [1]])
+        b = Matrix([[B], [B + 1]])
+        a_before, b_before = A.to_list(), b.to_list()
+
+        res = A.solve(b)
+        self.assertIsInstance(res, dict)
+        self.assertEqual(res["status"], "none")
+        self.assertNotIn("solution", res)
+        self.assertNotIn("particular_solution", res)
+        self.assertEqual(A.to_list(), a_before)
+        self.assertEqual(b.to_list(), b_before)
+
 
 if __name__ == "__main__":
     unittest.main()
